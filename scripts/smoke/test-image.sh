@@ -30,6 +30,7 @@ REQUIRED_PACKAGES=(
   intel-gpu-tools
   clinfo
   vulkan-tools
+  xfsprogs-xfs_scrub
   restic
   qemu-system-x86
   edk2-ovmf
@@ -47,6 +48,14 @@ FORBIDDEN_PACKAGES=(
 )
 
 REQUIRED_COMMANDS=(
+  python3
+  findmnt
+  btrfs
+  xfs_scrub
+  wall
+  runuser
+  loginctl
+  notify-send
   tuned-adm
   code
   virt-manager
@@ -175,6 +184,15 @@ inside_image() {
   [[ -L "$timer_link" ]] || fail "timer verificado no habilitado"
   [[ "$(readlink "$timer_link")" == "/usr/lib/systemd/system/fedora-atomic-verified-update.timer" ]] \
     || fail "symlink inesperado del timer verificado: $(readlink "$timer_link")"
+
+  test -x /usr/libexec/fedora-atomic-scrub || fail "Verificador de discos ausente"
+  test -f /usr/lib/systemd/system/fedora-atomic-scrub.service || fail "Servicio de discos ausente"
+  test -f /usr/lib/systemd/system/fedora-atomic-scrub-alert.service || fail "Alerta de discos ausente"
+  test -f /usr/lib/systemd/system/fedora-atomic-scrub.timer || fail "Timer de discos ausente"
+  [[ "$(readlink /etc/systemd/system/timers.target.wants/fedora-atomic-scrub.timer)" == /usr/lib/systemd/system/fedora-atomic-scrub.timer ]] || fail "Timer de discos deshabilitado"
+  if systemctl is-enabled --quiet xfs_scrub_all.timer 2>/dev/null; then
+    fail "Timer adicional de XFS habilitado"
+  fi
 
   podman --version
   info "Fedora $VERSION_ID, paquetes, comandos, Starship, Cosign y unidades: OK"

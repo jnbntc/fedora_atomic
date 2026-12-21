@@ -235,3 +235,27 @@ tuned-adm active
 ```
 
 Si el deployment nuevo no funciona, seguir `docs/DISASTER-RECOVERY.md`.
+
+## Verificación mensual de discos
+
+El timer `fedora-atomic-scrub.timer` comprueba si hay trabajo pendiente a los 15 minutos del arranque y cada hora al minuto 15. Es persistente y no despierta la notebook. Un solo servicio ejecuta como máximo una verificación por turno.
+
+| Montaje exacto | Desde el día | Comando sin reparación |
+|---|---:|---|
+| Btrfs en `/var` | 1 | `btrfs scrub start -B -r /var` |
+| XFS en `/var/mnt/storage` | 15 | `xfs_scrub -n -k -x /var/mnt/storage` |
+
+Se omiten los montajes ausentes o de otro tipo. Btrfs comprueba todo el volumen y solo valida sumas donde existen. XFS revisa metadatos y legibilidad de datos sin TRIM. Las comprobaciones en línea mantienen las opciones de montaje y el uso normal del equipo.
+
+- Se requiere corriente externa. Si se pierde durante la lectura, el servicio pide la interrupción en el siguiente control de 10 segundos. La próxima ejecución pendiente comienza de cero.
+- No se inicia una lectura de lunes a viernes entre las 08:00 y las 18:20 locales. Una lectura iniciada antes puede continuar. Se usa prioridad de E/S ociosa y peso 1.
+- Al volver de suspensión o apagado se recupera el último turno vencido, sin acumular meses. Se esperan al menos 28 días entre éxitos del mismo volumen, 24 horas tras finalizar una revisión y una hora tras un inicio interrumpido.
+- En la primera instalación se considera pendiente el turno del mes si ya pasó su fecha. Los controles manuales previos no crean marcas. El estado queda en `/var/lib/fedora-atomic-scrub/`.
+- Un fallo deja el turno pendiente y activa un aviso por terminal y, si hay una sesión gráfica local disponible, una notificación de escritorio. El código 2 de XFS por sí solo indica optimizaciones posibles. No se aplican. Consultá el registro antes de intervenir.
+
+```bash
+systemctl list-timers fedora-atomic-scrub.timer --all
+journalctl -u fedora-atomic-scrub.service -u fedora-atomic-scrub-alert.service --since '35 days ago'
+```
+
+Para suspender nuevas ejecuciones usá `sudo systemctl disable --now fedora-atomic-scrub.timer`. Para reanudarlas usá `sudo systemctl enable --now fedora-atomic-scrub.timer`.

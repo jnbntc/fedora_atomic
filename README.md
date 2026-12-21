@@ -277,3 +277,7 @@ bash scripts/recovery/rebase-stable.sh
 El workflow **Stable Disaster Recovery Drill** ejecuta mensualmente una restauración lógica no destructiva del artefacto `stable`: verifica supply chain, descarga el digest exacto, ejecuta smoke tests y Fedora security gate, y conserva evidencia durante 90 días.
 
 > El repositorio reconstruye el sistema base; no sustituye un backup de `$HOME`, secretos, VMs, credenciales ni datos de aplicaciones.
+
+## Verificación mensual de discos
+
+La imagen incluye [verificaciones de Btrfs y XFS](docs/HOST-SETUP.md#verificación-mensual-de-discos) sin reparación automática, con alimentación externa y baja prioridad de E/S.

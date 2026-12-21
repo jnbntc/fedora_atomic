@@ -1,0 +1,132 @@
+#!/usr/bin/python3 -I
+"""One foreground check per invocation. Only systemd starts the job."""
+import datetime as dt
+import fcntl
+from pathlib import Path
+import pwd
+import signal
+import subprocess as sp
+import sys
+import time
+
+STATE = Path("/var/lib/fedora-atomic-scrub")
+CHECKS = {
+    "btrfs": (1, ["btrfs", "scrub", "start", "-B", "-r", "/var"]),
+    "xfs": (15, ["xfs_scrub", "-n", "-k", "-x", "/var/mnt/storage"]),
+}
+DAY = 86400
+
+
+def online():
+    # Require positive evidence of external power, even on an unknown host.
+    for supply in Path("/sys/class/power_supply").glob("*"):
+        try:
+            if (supply / "type").read_text().strip() in {"Mains", "USB", "USB_C", "USB_PD"}:
+                if (supply / "online").read_text().strip() == "1":
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def mounted(fs, path):
+    result = sp.run(["findmnt", "-rn", "--mountpoint", path, "-o", "FSTYPE"],
+                    capture_output=True, text=True, check=False)
+    return result.returncode == 0 and result.stdout.strip() == fs
+
+
+def stamp(name):
+    try:
+        return int((STATE / name).read_text())
+    except FileNotFoundError:
+        return 0
+
+
+def record(name, now):
+    tmp = STATE / (name + ".tmp")
+    tmp.write_text(f"{int(now)}\n")
+    tmp.replace(STATE / name)
+
+
+def choose(now):
+    local = dt.datetime.fromtimestamp(now)
+    if local.weekday() < 5 and dt.time(8) <= local.time() < dt.time(18, 20):
+        return None
+    if now - stamp("last-finish") < DAY or now - stamp("last-start") < 3600:
+        return None
+    # Alternate when both are due, even if one repeatedly fails.
+    for fs in sorted(CHECKS, key=lambda key: stamp(key + ".attempt")):
+        day, cmd = CHECKS[fs]
+        start = local.replace(day=day, hour=0, minute=0, second=0, microsecond=0)
+        last = stamp(fs + ".success")
+        if not last and start > local:
+            continue
+        if start > local:
+            start = (local.replace(day=1) - dt.timedelta(days=1)).replace(
+                day=day, hour=0, minute=0, second=0, microsecond=0)
+        if last >= start.timestamp() or now - last < 28 * DAY:
+            continue
+        if now - stamp(fs + ".failure") < DAY:
+            continue
+        if mounted(fs, cmd[-1]):
+            return fs
+    return None
+
+
+def scan(fs):
+    with sp.Popen(CHECKS[fs][1]) as child:
+        while True:
+            try:
+                return child.wait(timeout=10)
+            except sp.TimeoutExpired:
+                if not online():
+                    child.send_signal(signal.SIGINT)
+                    child.wait()
+                    return None
+
+
+def run():
+    now = time.time()
+    fs = choose(now)
+    if not fs or not online():
+        return
+    print(f"Iniciando verificación de {fs}", flush=True)
+    record("last-start", now)
+    record(fs + ".attempt", now)
+    rc = scan(fs)
+    if rc is None:
+        print("Sin alimentación externa. Se reintentará más tarde.")
+        return
+    end = time.time()
+    record("last-finish", end)
+    if rc != 0 and not (fs == "xfs" and rc == 2):
+        record(fs + ".failure", end)
+        raise SystemExit(f"Falló {fs}, código {rc}")
+    record(fs + ".success", end)
+    print(f"{fs} verificado" + (" (optimización posible)" if rc else ""))
+
+
+def notify():
+    # Send as the active local user, never run a desktop client as root.
+    session = sp.check_output(["loginctl", "show-seat", "seat0", "-p", "ActiveSession",
+                               "--value"], text=True).strip()
+    if not session:
+        return
+    uid = int(sp.check_output(["loginctl", "show-session", session, "-p", "User", "--value"]))
+    if uid < 1000:
+        return
+    sp.run(["runuser", "-u", pwd.getpwuid(uid).pw_name, "--", "env",
+            f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+            "/usr/bin/notify-send", "-u", "critical", "Falló la verificación de disco",
+            "Consultá journalctl -u fedora-atomic-scrub.service"], check=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--notify"]:
+        notify()
+    elif len(sys.argv) == 1:
+        with (STATE / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            run()
+    else:
+        sys.exit(2)

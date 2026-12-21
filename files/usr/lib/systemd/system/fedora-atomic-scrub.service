@@ -1,0 +1,16 @@
+[Unit]
+Description=Read-only monthly Btrfs and XFS checks
+ConditionACPower=true
+OnFailure=fedora-atomic-scrub-alert.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/fedora-atomic-scrub
+StateDirectory=fedora-atomic-scrub
+StateDirectoryMode=0700
+UMask=0077
+Nice=19
+IOSchedulingClass=idle
+IOWeight=1
+TimeoutStartSec=6h
+KillSignal=SIGINT
