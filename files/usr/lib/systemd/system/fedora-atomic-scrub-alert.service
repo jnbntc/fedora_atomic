@@ -1,0 +1,8 @@
+[Unit]
+Description=Report a failed filesystem check
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/wall "Falló la verificación de disco. Consultá journalctl -u fedora-atomic-scrub.service"
+ExecStart=-/usr/libexec/fedora-atomic-scrub --notify
+TimeoutStartSec=30s

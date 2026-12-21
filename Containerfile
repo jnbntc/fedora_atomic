@@ -40,6 +40,7 @@ RUN rpm-ostree override remove \
         intel-gpu-tools \
         clinfo \
         vulkan-tools \
+        xfsprogs-xfs_scrub \
         restic \
         qemu-system-x86 \
         edk2-ovmf \
@@ -90,7 +91,7 @@ RUN ln -sf /usr/lib/systemd/system/podman-auto-update.timer /usr/lib/systemd/sys
     ln -sf /usr/lib/systemd/system/tailscaled.service /usr/lib/systemd/system/multi-user.target.wants/ && \
     ln -sf /usr/lib/systemd/system/thermald.service /usr/lib/systemd/system/multi-user.target.wants/ && \
     ln -sf /usr/lib/systemd/system/libvirtd.service /usr/lib/systemd/system/multi-user.target.wants/ && \
-    systemctl enable fedora-atomic-verified-update.timer
+    systemctl enable fedora-atomic-verified-update.timer fedora-atomic-scrub.timer
 
 # 7. Sello del commit inmutable
 RUN ostree container commit
