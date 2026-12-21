@@ -43,6 +43,7 @@ REQUIRED_PACKAGES=(
 FORBIDDEN_PACKAGES=(
   firefox
   firefox-langpacks
+  gnome-software-rpm-ostree
 )
 
 REQUIRED_COMMANDS=(
@@ -121,6 +122,9 @@ inside_image() {
     printf '[FAIL] Paquetes requeridos ausentes: %s\n' "${missing_packages[*]}" >&2
     exit 1
   fi
+
+  # Conservar la tienda y la gestión de aplicaciones y firmware de la imagen base.
+  rpm -q gnome-software flatpak fwupd || fail "Falta GNOME Software, Flatpak o fwupd"
 
   for package in "${FORBIDDEN_PACKAGES[@]}"; do
     if rpm -q "$package" >/dev/null 2>&1; then

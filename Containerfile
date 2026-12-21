@@ -14,7 +14,8 @@ ARG CACHE_BUSTER=0
 # 2. Transacción core: herramientas de sistema, terminal, VS Code y KVM
 RUN rpm-ostree override remove \
         firefox \
-        firefox-langpacks && \
+        firefox-langpacks \
+        gnome-software-rpm-ostree && \
     rpm-ostree install \
         code \
         virt-manager \
