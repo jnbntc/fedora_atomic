@@ -218,6 +218,13 @@ host_mode() {
 
   compare_declared_config "$rootfs" "$expected_root"
 
+  local memory=usr/lib/sysctl.d/99-local-memory.conf
+  cmp -s "files/$memory" "$rootfs/$memory" || fail "Política de memoria ausente o distinta"
+  local path
+  for path in etc/sysctl.d/{99-ai-zram-tuning,99-local-memory}.conf; do
+    [[ ! -e "$rootfs/$path" && ! -L "$rootfs/$path" ]] || fail "Política local incluida en la imagen: /$path"
+  done
+
   # Evidencia del artefacto: no reintroducir la automatización retirada en #26.
   local retired
   for retired in usr/libexec/fedora-power-profile usr/lib/systemd/system/fedora-power-profile.service \

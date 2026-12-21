@@ -195,7 +195,7 @@ La retención del registro está desacoplada del build y se gestiona mediante `.
 * **Validación:** cada PR que modifica esta lógica ejecuta `bash -n`, ShellCheck y pruebas unitarias con un `gh` simulado, sin tocar GHCR.
 
 ### 7. Configuración declarativa del rootfs
-La configuración propia del sistema ya no se genera mediante `echo` dentro del `Containerfile`. Se versiona directamente bajo `files/etc/` y se incorpora a la imagen mediante `COPY`.
+La configuración propia del sistema ya no se genera mediante `echo` dentro del `Containerfile`. Se versiona directamente bajo `files/etc/` y `files/usr/` y se incorpora a la imagen mediante `COPY`.
 
 Actualmente el árbol incluye:
 
@@ -204,10 +204,13 @@ files/etc/
 ├── modprobe.d/iwlwifi.conf
 ├── profile.d/vscode-tune.sh
 ├── skel/.config/Code/User/settings.json
-├── sysctl.d/99-ai-zram-tuning.conf
 ├── systemd/zram-generator.conf.d/ai-workload.conf
 └── yum.repos.d/vscode.repo
 ```
+
+La política de memoria se instala desde [`files/usr/lib/sysctl.d/99-local-memory.conf`](files/usr/lib/sysctl.d/99-local-memory.conf). Si existe `/etc/sysctl.d/99-local-memory.conf`, [systemd usa ese archivo completo](https://www.freedesktop.org/software/systemd/man/latest/sysctl.d.html) en lugar del de la imagen. Para personalizar un solo valor, partí de una copia completa.
+
+La imagen deja de distribuir `/etc/sysctl.d/99-ai-zram-tuning.conf`. Al actualizar, revisá con `systemd-analyze cat-config sysctl.d` si quedó una copia local modificada u otros archivos que definan los mismos parámetros. El tamaño y la compresión de ZRAM siguen en `ai-workload.conf`.
 
 `vscode.repo` se copia antes de la transacción `rpm-ostree` porque es necesario para instalar VS Code; el árbol completo `files/etc/` se copia después de instalar paquetes para que cambios de configuración no invaliden innecesariamente la capa pesada de paquetes.
 
