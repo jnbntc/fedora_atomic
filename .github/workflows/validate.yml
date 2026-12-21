@@ -138,3 +138,60 @@ jobs:
         run: bash scripts/tests/test-recovery.sh
       - name: Verified local updater tests
         run: bash scripts/tests/test-verified-updater.sh
+
+  cosign-compatibility:
+    name: Cosign 3.1.7 / prior signed images
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authenticate official linux-amd64 release using pinned installer
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6
+        with:
+          cosign-release: v3.1.7
+      - name: Match the image pin and check build metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=$(sed -n 's/^ARG COSIGN_SHA256=//p' Containerfile)
+          printf '%s  %s\n' "$sha" "$(command -v cosign)" | sha256sum -c -
+          sha256sum "$(command -v cosign)"
+          cosign version
+          go version -m "$(command -v cosign)" | grep 'golang.org/x/net'
+          curl -fsSL --retry 3 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64.sigstore.json -o "$RUNNER_TEMP/release.json"
+          cosign verify-blob --bundle "$RUNNER_TEMP/release.json" \
+            --certificate-identity keyless@projectsigstore.iam.gserviceaccount.com \
+            --certificate-oidc-issuer https://accounts.google.com "$(command -v cosign)"
+      - name: Verify previous digests with both CI and host policies
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          repo=ghcr.io/jnbntc/fedora_atomic
+          check_image() {
+            local digest="$1" revision="$2" image="$repo@$1"
+            echo "Checking $image $revision"
+            bash scripts/security/verify-signed-image.sh --repository "$repo" \
+              --digest "$digest" --revision "$revision" --source-repository jnbntc/fedora_atomic \
+              --evidence-dir "$RUNNER_TEMP/$revision"
+            policy=(--certificate-identity https://github.com/jnbntc/fedora_atomic/.github/workflows/build.yml@refs/heads/main
+                    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+                    --certificate-github-workflow-repository jnbntc/fedora_atomic
+                    --certificate-github-workflow-ref refs/heads/main
+                    --certificate-github-workflow-sha "$revision")
+            cosign verify "${policy[@]}" "$image" >/dev/null
+            cosign verify-attestation "${policy[@]}" --type https://slsa.dev/provenance/v1 "$image" >/dev/null
+            cosign verify-attestation "${policy[@]}" --type https://spdx.dev/Document/v2.3 "$image" >/dev/null
+            echo "PASS $image signature, SLSA, SPDX (CI + host)"
+          }
+          check_image sha256:796873c89615b37ca9e83ac7845095f8ca599599d2d49be319a09995dd739925 e3b0fd7ff91aac7521549a5bb8eafffb1920478f
+          check_image sha256:639d7cff1909bf7f6d089145306786e6bc1640bc4b2f4092ce31fefe5093e268 c7d574d8002ef3f59d878cac2ba10695a7651396

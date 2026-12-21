@@ -67,8 +67,8 @@ RUN set -eux; \
     rm -f "${archive}"
 
 # 4. Cosign pinneado para verificar supply-chain en el propio host
-ARG COSIGN_VERSION=3.1.3
-ARG COSIGN_SHA256=4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71
+ARG COSIGN_VERSION=3.1.7
+ARG COSIGN_SHA256=51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
 
 RUN set -eux; \
     binary="/tmp/cosign"; \

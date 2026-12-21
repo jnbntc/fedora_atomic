@@ -94,10 +94,12 @@ grep -Fq 'sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6' "$
   exit 1
 }
 
-grep -Fq 'cosign-release: v3.1.3' "$build_workflow" || {
-  echo "FAIL: Cosign no está pinneado a v3.1.3" >&2
-  exit 1
-}
+for workflow in "$build_workflow" "$promote_workflow" "${ROOT_DIR}/.github/workflows/recovery-drill.yml"; do
+  grep -Fq 'cosign-release: v3.1.7' "$workflow" || {
+    echo "FAIL: Cosign debe estar fijado a v3.1.7 en $workflow" >&2
+    exit 1
+  }
+done
 
 grep -Fq 'actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8' "$build_workflow" || {
   echo "FAIL: build provenance action no está pinneada" >&2
