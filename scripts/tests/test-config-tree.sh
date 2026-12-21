@@ -12,6 +12,7 @@ required_files=(
   "files/etc/sysctl.d/99-ai-zram-tuning.conf"
   "files/etc/modprobe.d/iwlwifi.conf"
   "files/etc/fedora-atomic/host-packages.json"
+  "files/usr/lib/tmpfiles.d/fedora-atomic-libvirt.conf"
   "files/usr/libexec/fedora-atomic-verified-update"
   "files/usr/lib/systemd/system/fedora-atomic-verified-update.service"
   "files/usr/lib/systemd/system/fedora-atomic-verified-update.timer"
@@ -67,6 +68,8 @@ grep -Fxq 'compression-algorithm = zstd' files/etc/systemd/zram-generator.conf.d
 grep -Fxq 'vm.swappiness = 180' files/etc/sysctl.d/99-ai-zram-tuning.conf
 grep -Fxq 'vm.page-cluster = 0' files/etc/sysctl.d/99-ai-zram-tuning.conf
 grep -Fxq 'vm.watermark_boost_factor = 0' files/etc/sysctl.d/99-ai-zram-tuning.conf
+
+grep -Fxq 'd /var/lib/libvirt/secrets 0700 root root -' files/usr/lib/tmpfiles.d/fedora-atomic-libvirt.conf
 
 grep -Fxq 'options iwlwifi power_save=1' files/etc/modprobe.d/iwlwifi.conf
 
